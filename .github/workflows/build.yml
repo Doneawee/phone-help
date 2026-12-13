@@ -1,16 +1,48 @@
 name: Build APK
-on: [push, workflow_dispatch]
+
+on:
+  push:
+  workflow_dispatch:
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: unzip -o "$(ls *.zip | head -1)" -d app
+
+      - name: Unzip project (if uploaded as zip)
+        run: |
+          if [ ! -f pubspec.yaml ] && ls *.zip >/dev/null 2>&1; then
+            unzip -o "$(ls *.zip | head -1)" -d .
+          fi
+          if [ ! -f pubspec.yaml ]; then
+            d=$(dirname "$(find . -maxdepth 3 -name pubspec.yaml | head -1)")
+            echo "Project dir: $d"
+            shopt -s dotglob; cp -r "$d"/* .
+          fi
+
       - uses: actions/setup-java@v4
-        with: {distribution: temurin, java-version: "21"}
-      - uses: actions/setup-node@v4
-        with: {node-version: "22"}
-      - run: cd app && npm ci && npx cap sync android && cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Rename
+        run: |
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk dist/PhoneHelp-Flutter-2.0.apk
+
       - uses: actions/upload-artifact@v4
-        with: {name: PhoneHelp-APK, path: app/android/app/build/outputs/apk/debug/*.apk}
-        
+        with:
+          name: PhoneHelp-APK
+          path: dist/*.apk
